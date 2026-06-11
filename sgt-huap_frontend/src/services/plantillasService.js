@@ -108,12 +108,44 @@ export const plantillasService = {
         return res.data;
     },
 
-    /** PUT /plantillas/{id} — actualiza nombre y semanas (no la secuencia). */
-    update: async (id, { nombre, semanas }) => {
+    /**
+     * PUT /plantillas/{id} — actualiza nombre/semanas y los campos de rotativa It-A
+     * (cicloDias, anclaje DIA_SEMANA|FECHA_INICIO, prioridad). No toca la secuencia.
+     */
+    update: async (id, { nombre, semanas, cicloDias, anclaje, prioridad }) => {
         const res = await axiosInstance.put(`/plantillas/${id}`, {
             nombre,
-            semanas: Number(semanas),
+            semanas: semanas != null ? Number(semanas) : null,
+            cicloDias: cicloDias != null ? Number(cicloDias) : null,
+            anclaje: anclaje || null,
+            prioridad: prioridad != null ? Number(prioridad) : null,
         });
+        return res.data;
+    },
+
+    // ── Posiciones de la rotativa (It-A, RF2) ──────────────────────────────
+
+    /** GET /plantillas/{id}/posiciones */
+    getPosiciones: async (id) => {
+        const res = await axiosInstance.get(`/plantillas/${id}/posiciones`);
+        return Array.isArray(res.data) ? res.data : [];
+    },
+
+    /** POST /plantillas/{id}/posiciones — { nombre, orden?, desfaseDias? } */
+    createPosicion: async (id, { nombre, orden = null, desfaseDias = 0 }) => {
+        const res = await axiosInstance.post(`/plantillas/${id}/posiciones`, { nombre, orden, desfaseDias });
+        return res.data;
+    },
+
+    /** PUT /plantillas/posiciones/{idPosicion} */
+    updatePosicion: async (idPosicion, { nombre, orden, desfaseDias }) => {
+        const res = await axiosInstance.put(`/plantillas/posiciones/${idPosicion}`, { nombre, orden, desfaseDias });
+        return res.data;
+    },
+
+    /** DELETE /plantillas/posiciones/{idPosicion} (borrado lógico) */
+    deletePosicion: async (idPosicion) => {
+        const res = await axiosInstance.delete(`/plantillas/posiciones/${idPosicion}`);
         return res.data;
     },
 

@@ -32,9 +32,12 @@ const DIAS_LABEL = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 /** Matriz vacía de semanas*7 días, cada día = lista vacía (libre). */
 const matrizVacia = (semanas) => Array.from({ length: semanas * 7 }, () => []);
 
+/** Matriz vacía de N días (ciclos libres tipo volante, It-A). */
+const matrizVaciaDias = (dias) => Array.from({ length: dias }, () => []);
+
 /** Reconstruye la matriz desde la secuencia del backend (filas {diaIndex, turno}). */
-const parseSecuenciaFromBackend = (secuenciaDias, semanas) => {
-    const matriz = matrizVacia(semanas);
+const parseSecuenciaFromBackend = (secuenciaDias, totalDias) => {
+    const matriz = matrizVaciaDias(totalDias);
     for (const d of (secuenciaDias ?? [])) {
         const idx = d?.diaIndex;
         const tid = d?.turno?.idPlantillaTurno;
@@ -228,9 +231,12 @@ function TurnoSheet({ diaIndex, tipos, turnoIds, onToggle, onLibre, onClose }) {
 }
 
 // ─── Sub: grid interactivo de días ───────────────────────────────────────────
-function DayGrid({ semanas, diasMatrix, tipos, brush, onChange, onError }) {
+// anclaje DIA_SEMANA: filas de semanas con cabecera Lun..Dom (clásico).
+// anclaje FECHA_INICIO: ciclo libre de N días (Día 1..N), sin días de semana fijos.
+function DayGrid({ semanas, anclaje = 'DIA_SEMANA', totalDias: totalDiasProp, diasMatrix, tipos, brush, onChange, onError }) {
     const [activeCell, setActiveCell] = useState(null);
-    const totalDias = semanas * 7;
+    const cicloLibre = anclaje === 'FECHA_INICIO';
+    const totalDias = totalDiasProp ?? semanas * 7;
 
     // Agrega o quita un turno de un día, validando superposición al agregar.
     const aplicarTurno = (idx, idTurno) => {
@@ -279,42 +285,73 @@ function DayGrid({ semanas, diasMatrix, tipos, brush, onChange, onError }) {
 
     return (
         <div>
-            {/* Cabecera de días (una sola vez) */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6, marginBottom: 8 }}>
-                {DIAS_LABEL.map(d => (
-                    <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 800, color: PA.ink3, letterSpacing: '0.03em' }}>
-                        {d}
-                    </div>
-                ))}
-            </div>
-
-            {Array.from({ length: semanas }, (_, semIdx) => (
-                <div key={semIdx} style={{ marginBottom: 12 }}>
+            {cicloLibre ? (
+                /* Ciclo libre: días 1..N en filas de 7, sin cabecera de días de semana.
+                   El día 1 corresponde a la fecha de inicio de la generación. */
+                <div style={{ marginBottom: 12 }}>
                     <div style={{
                         fontSize: 11, fontWeight: 700, color: PA.ink3,
                         textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6,
                     }}>
-                        Semana {semIdx + 1}
+                        Ciclo de {totalDias} días (el día 1 es la fecha de inicio)
                     </div>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
-                        {Array.from({ length: 7 }, (_, dayIdx) => {
-                            const globalIdx = semIdx * 7 + dayIdx;
-                            if (globalIdx >= totalDias) return null;
-                            return (
-                                <div key={globalIdx} style={{ minWidth: 0 }}>
-                                    <DayCell
-                                        diaIndex={globalIdx}
-                                        turnoIds={diasMatrix[globalIdx] ?? []}
-                                        tipos={tipos}
-                                        active={activeCell === globalIdx}
-                                        onClick={handleCellTap}
-                                    />
+                        {Array.from({ length: totalDias }, (_, globalIdx) => (
+                            <div key={globalIdx} style={{ minWidth: 0 }}>
+                                <div style={{ textAlign: 'center', fontSize: 10, fontWeight: 700, color: PA.ink3, marginBottom: 3 }}>
+                                    Día {globalIdx + 1}
                                 </div>
-                            );
-                        })}
+                                <DayCell
+                                    diaIndex={globalIdx}
+                                    turnoIds={diasMatrix[globalIdx] ?? []}
+                                    tipos={tipos}
+                                    active={activeCell === globalIdx}
+                                    onClick={handleCellTap}
+                                />
+                            </div>
+                        ))}
                     </div>
                 </div>
-            ))}
+            ) : (
+                <>
+                    {/* Cabecera de días (una sola vez) */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6, marginBottom: 8 }}>
+                        {DIAS_LABEL.map(d => (
+                            <div key={d} style={{ textAlign: 'center', fontSize: 11, fontWeight: 800, color: PA.ink3, letterSpacing: '0.03em' }}>
+                                {d}
+                            </div>
+                        ))}
+                    </div>
+
+                    {Array.from({ length: semanas }, (_, semIdx) => (
+                        <div key={semIdx} style={{ marginBottom: 12 }}>
+                            <div style={{
+                                fontSize: 11, fontWeight: 700, color: PA.ink3,
+                                textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: 6,
+                            }}>
+                                Semana {semIdx + 1}
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 1fr))', gap: 6 }}>
+                                {Array.from({ length: 7 }, (_, dayIdx) => {
+                                    const globalIdx = semIdx * 7 + dayIdx;
+                                    if (globalIdx >= totalDias) return null;
+                                    return (
+                                        <div key={globalIdx} style={{ minWidth: 0 }}>
+                                            <DayCell
+                                                diaIndex={globalIdx}
+                                                turnoIds={diasMatrix[globalIdx] ?? []}
+                                                tipos={tipos}
+                                                active={activeCell === globalIdx}
+                                                onClick={handleCellTap}
+                                            />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
+                </>
+            )}
 
             {activeCell != null && (
                 <TurnoSheet
@@ -336,51 +373,109 @@ function PlantillaEditor({ plantilla, tipos, servicioId, onSaved, onCancel }) {
 
     const [nombre, setNombre]   = useState(plantilla?.nombre ?? '');
     const [semanas, setSemanas] = useState(plantilla?.semanas ?? 2);
+    // It-A: anclaje del patrón (DIA_SEMANA = semanal clásico; FECHA_INICIO = ciclo libre
+    // en días, ej. volante cada 6), prioridad de precedencia y posiciones del equipo.
+    const [anclaje, setAnclaje]     = useState(plantilla?.anclaje ?? 'DIA_SEMANA');
+    const [cicloDias, setCicloDias] = useState(plantilla?.cicloDias ?? (plantilla?.semanas ?? 2) * 7);
+    const [prioridad, setPrioridad] = useState(plantilla?.prioridad ?? 0);
+    const [posiciones, setPosiciones] = useState(() =>
+        (plantilla?.posiciones ?? []).map(p => ({ ...p })));
+    const [posicionesEliminadas, setPosicionesEliminadas] = useState([]);
+    const [nuevaPosicion, setNuevaPosicion] = useState({ nombre: '', desfaseDias: 0 });
+
+    const totalDias = anclaje === 'FECHA_INICIO' ? Number(cicloDias) : Number(semanas) * 7;
+
     const [diasMatrix, setDiasMatrix] = useState(() => {
+        const dias = (plantilla?.anclaje === 'FECHA_INICIO')
+            ? (plantilla?.cicloDias ?? 7)
+            : (plantilla?.semanas ?? 2) * 7;
         if (plantilla?.secuenciaDias?.length > 0)
-            return parseSecuenciaFromBackend(plantilla.secuenciaDias, plantilla?.semanas ?? 2);
-        return matrizVacia(plantilla?.semanas ?? 2);
+            return parseSecuenciaFromBackend(plantilla.secuenciaDias, dias);
+        return matrizVaciaDias(dias);
     });
     const [saving, setSaving] = useState(false);
     const [err, setErr]       = useState('');
     const [gridError, setGridError] = useState('');
     const [brush, setBrush]   = useState(null);   // null | 'libre' | idPlantillaTurno
 
-    const handleSemanasChange = (val) => {
-        const n = Math.max(1, Math.min(12, Number(val) || 1));
-        setSemanas(n);
+    const redimensionarMatriz = (dias) => {
         setDiasMatrix(prev => {
-            const next = matrizVacia(n);
+            const next = matrizVaciaDias(dias);
             for (let i = 0; i < Math.min(prev.length, next.length); i++) next[i] = prev[i];
             return next;
         });
     };
 
+    const handleSemanasChange = (val) => {
+        const n = Math.max(1, Math.min(12, Number(val) || 1));
+        setSemanas(n);
+        setCicloDias(n * 7);
+        redimensionarMatriz(n * 7);
+    };
+
+    const handleCicloChange = (val) => {
+        const n = Math.max(1, Math.min(84, Number(val) || 1));
+        setCicloDias(n);
+        redimensionarMatriz(n);
+    };
+
+    const handleAnclajeChange = (val) => {
+        setAnclaje(val);
+        const dias = val === 'FECHA_INICIO' ? Number(cicloDias) : Number(semanas) * 7;
+        redimensionarMatriz(dias);
+    };
+
+    const agregarPosicion = () => {
+        const nom = nuevaPosicion.nombre.trim();
+        if (!nom) return;
+        setPosiciones(prev => [...prev, { nombre: nom, desfaseDias: Number(nuevaPosicion.desfaseDias) || 0 }]);
+        setNuevaPosicion({ nombre: '', desfaseDias: 0 });
+    };
+
+    const quitarPosicion = (idx) => {
+        const pos = posiciones[idx];
+        if (pos?.idPlantillaPosicion) {
+            setPosicionesEliminadas(prev => [...prev, pos.idPlantillaPosicion]);
+        }
+        setPosiciones(prev => prev.filter((_, i) => i !== idx));
+    };
+
     const handleSave = async () => {
         if (!nombre.trim()) return setErr('El nombre es obligatorio.');
-        if (semanas < 1)    return setErr('Las semanas deben ser ≥ 1.');
+        if (anclaje === 'DIA_SEMANA' && semanas < 1) return setErr('Las semanas deben ser ≥ 1.');
+        if (anclaje === 'FECHA_INICIO' && cicloDias < 1) return setErr('El ciclo debe ser ≥ 1 día.');
         setErr('');
         setSaving(true);
         try {
+            const campos = {
+                nombre: nombre.trim(),
+                semanas: anclaje === 'DIA_SEMANA' ? Number(semanas) : null,
+                cicloDias: Number(totalDias),
+                anclaje,
+                prioridad: Number(prioridad) || 0,
+            };
             let result;
+            let idPlantilla;
             if (isNew) {
-                const creada = await plantillasService.create({
-                    nombre: nombre.trim(),
-                    semanas: Number(semanas),
-                    idServicio: servicioId,
-                });
-                await plantillasService.setSecuencia(creada.idPlantilla, diasMatrix);
+                const creada = await plantillasService.create({ ...campos, idServicio: servicioId });
+                idPlantilla = creada.idPlantilla;
+                await plantillasService.setSecuencia(idPlantilla, diasMatrix);
                 result = creada;
             } else {
-                await plantillasService.update(plantilla.idPlantilla, {
-                    nombre: nombre.trim(),
-                    semanas: Number(semanas),
-                });
-                result = await plantillasService.setSecuencia(plantilla.idPlantilla, diasMatrix);
+                idPlantilla = plantilla.idPlantilla;
+                await plantillasService.update(idPlantilla, campos);
+                result = await plantillasService.setSecuencia(idPlantilla, diasMatrix);
+            }
+            // Posiciones: crea las nuevas y elimina las quitadas (RF2).
+            for (const id of posicionesEliminadas) {
+                await plantillasService.deletePosicion(id);
+            }
+            for (const pos of posiciones.filter(p => !p.idPlantillaPosicion)) {
+                await plantillasService.createPosicion(idPlantilla, pos);
             }
             onSaved(result);
         } catch (e) {
-            setErr(e?.response?.data || e.message || 'Error al guardar la plantilla.');
+            setErr(e?.response?.data?.error || e?.response?.data || e.message || 'Error al guardar la plantilla.');
         } finally {
             setSaving(false);
         }
@@ -398,7 +493,8 @@ function PlantillaEditor({ plantilla, tipos, servicioId, onSaved, onCancel }) {
         return a + (t ? duracionMin(t) : 0);
     }, 0), 0);
     const horasTotales  = totalMin / 60;
-    const horasSemana   = semanas > 0 ? horasTotales / semanas : 0;
+    // Promedio semanal real del patrón (para ciclos libres se prorratea por días).
+    const horasSemana   = totalDias > 0 ? horasTotales / (totalDias / 7) : 0;
     const excedeRef     = horasSemana > HORAS_SEMANALES_REF;
 
     return (
@@ -421,20 +517,111 @@ function PlantillaEditor({ plantilla, tipos, servicioId, onSaved, onCancel }) {
                         <input
                             value={nombre}
                             onChange={e => setNombre(e.target.value)}
-                            placeholder="ej. Rotativa 4 semanas — Medicina"
+                            placeholder="ej. Volante — Urgencia"
                             style={{ ...inputStyle, width: '100%' }}
                         />
                     </div>
+                    {anclaje === 'DIA_SEMANA' ? (
+                        <div>
+                            <label style={{ fontSize: 12, color: PA.ink3, marginBottom: 4, display: 'block' }}>
+                                Semanas
+                            </label>
+                            <input
+                                type="number" min={1} max={12}
+                                value={semanas}
+                                onChange={e => handleSemanasChange(e.target.value)}
+                                style={{ ...inputStyle, width: 72, textAlign: 'center' }}
+                            />
+                        </div>
+                    ) : (
+                        <div>
+                            <label style={{ fontSize: 12, color: PA.ink3, marginBottom: 4, display: 'block' }}>
+                                Ciclo (días)
+                            </label>
+                            <input
+                                type="number" min={1} max={84}
+                                value={cicloDias}
+                                onChange={e => handleCicloChange(e.target.value)}
+                                style={{ ...inputStyle, width: 72, textAlign: 'center' }}
+                            />
+                        </div>
+                    )}
+                </div>
+
+                {/* It-A: tipo de patrón y prioridad de precedencia */}
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 12, alignItems: 'end' }}>
                     <div>
                         <label style={{ fontSize: 12, color: PA.ink3, marginBottom: 4, display: 'block' }}>
-                            Semanas
+                            Tipo de patrón
+                        </label>
+                        <select
+                            value={anclaje}
+                            onChange={e => handleAnclajeChange(e.target.value)}
+                            style={{ ...inputStyle, width: '100%' }}
+                        >
+                            <option value="DIA_SEMANA">Semanal (anclado a lunes-domingo)</option>
+                            <option value="FECHA_INICIO">Ciclo libre en días (ej. volante cada 6)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style={{ fontSize: 12, color: PA.ink3, marginBottom: 4, display: 'block' }}
+                              title="Si dos rotativas chocan en el mismo puesto, gana la de mayor prioridad; el desplazado queda para reubicar.">
+                            Prioridad
                         </label>
                         <input
-                            type="number" min={1} max={12}
-                            value={semanas}
-                            onChange={e => handleSemanasChange(e.target.value)}
+                            type="number" min={0} max={99}
+                            value={prioridad}
+                            onChange={e => setPrioridad(e.target.value)}
                             style={{ ...inputStyle, width: 72, textAlign: 'center' }}
                         />
+                    </div>
+                </div>
+
+                {/* It-A: posiciones del equipo (urgenciólogo 1, primer ayudante, …) */}
+                <div>
+                    <label style={{ fontSize: 12, color: PA.ink3, marginBottom: 6, display: 'block' }}>
+                        Posiciones de la rotativa (opcional) — el equipo corre el mismo patrón desfasado
+                    </label>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: posiciones.length ? 8 : 0 }}>
+                        {posiciones.map((p, i) => (
+                            <span key={p.idPlantillaPosicion ?? `n${i}`} style={{
+                                display: 'inline-flex', alignItems: 'center', gap: 6,
+                                background: PA.primarySoft, color: PA.primary,
+                                borderRadius: 99, padding: '4px 10px', fontSize: 12, fontWeight: 700,
+                            }}>
+                                {p.nombre}
+                                {Number(p.desfaseDias) !== 0 && (
+                                    <span style={{ opacity: 0.7, fontWeight: 600 }}>+{p.desfaseDias}d</span>
+                                )}
+                                <button onClick={() => quitarPosicion(i)} style={{
+                                    background: 'none', border: 'none', cursor: 'pointer',
+                                    color: 'inherit', display: 'flex', padding: 0,
+                                }}>
+                                    <X size={12} />
+                                </button>
+                            </span>
+                        ))}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 86px auto', gap: 8 }}>
+                        <input
+                            value={nuevaPosicion.nombre}
+                            onChange={e => setNuevaPosicion(p => ({ ...p, nombre: e.target.value }))}
+                            placeholder="ej. Urgenciólogo 1"
+                            style={{ ...inputStyle, width: '100%' }}
+                        />
+                        <input
+                            type="number"
+                            value={nuevaPosicion.desfaseDias}
+                            onChange={e => setNuevaPosicion(p => ({ ...p, desfaseDias: e.target.value }))}
+                            title="Desfase del patrón en días para esta posición"
+                            style={{ ...inputStyle, textAlign: 'center' }}
+                        />
+                        <button onClick={agregarPosicion} style={{
+                            padding: '8px 14px', borderRadius: 8, border: 'none',
+                            background: PA.primary, color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                        }}>
+                            Agregar
+                        </button>
                     </div>
                 </div>
 
@@ -469,7 +656,7 @@ function PlantillaEditor({ plantilla, tipos, servicioId, onSaved, onCancel }) {
                 </div>
                 <div style={{ textAlign: 'right' }}>
                     <div style={{ fontSize: 11, color: PA.ink3, fontWeight: 600 }}>
-                        Total · {semanas} sem.
+                        Total · ciclo de {totalDias} días
                     </div>
                     <div style={{ fontSize: 15, fontWeight: 700, color: PA.ink2 }}>
                         {fmtHoras(horasTotales)} h
@@ -558,6 +745,8 @@ function PlantillaEditor({ plantilla, tipos, servicioId, onSaved, onCancel }) {
             {/* Grid interactivo */}
             <DayGrid
                 semanas={semanas}
+                anclaje={anclaje}
+                totalDias={totalDias}
                 diasMatrix={diasMatrix}
                 tipos={tipos}
                 brush={brush}

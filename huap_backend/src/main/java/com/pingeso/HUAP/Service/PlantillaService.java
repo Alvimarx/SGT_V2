@@ -2,10 +2,12 @@ package com.pingeso.HUAP.Service;
 
 import com.pingeso.HUAP.Entity.PlantillaDiaEntity;
 import com.pingeso.HUAP.Entity.PlantillaEntity;
+import com.pingeso.HUAP.Entity.PlantillaPosicionEntity;
 import com.pingeso.HUAP.Entity.PlantillaTurnoEntity;
 import com.pingeso.HUAP.Entity.ServicioEntity;
 import com.pingeso.HUAP.Repository.PlanificacionAsignacionRepository;
 import com.pingeso.HUAP.Repository.PlantillaDiaRepository;
+import com.pingeso.HUAP.Repository.PlantillaPosicionRepository;
 import com.pingeso.HUAP.Repository.PlantillaRepository;
 import com.pingeso.HUAP.Repository.PlantillaTurnoRepository;
 import com.pingeso.HUAP.Repository.ServicioRepository;
@@ -23,19 +25,53 @@ public class PlantillaService {
     private final PlantillaTurnoRepository plantillaTurnoRepository;
     private final PlantillaDiaRepository plantillaDiaRepository;
     private final PlanificacionAsignacionRepository planificacionAsignacionRepository;
+    private final PlantillaPosicionRepository plantillaPosicionRepository;
 
     public PlantillaService(
             PlantillaRepository plantillaRepository,
             ServicioRepository servicioRepository,
             PlantillaTurnoRepository plantillaTurnoRepository,
             PlantillaDiaRepository plantillaDiaRepository,
-            PlanificacionAsignacionRepository planificacionAsignacionRepository
+            PlanificacionAsignacionRepository planificacionAsignacionRepository,
+            PlantillaPosicionRepository plantillaPosicionRepository
     ) {
         this.plantillaRepository = plantillaRepository;
         this.servicioRepository = servicioRepository;
         this.plantillaTurnoRepository = plantillaTurnoRepository;
         this.plantillaDiaRepository = plantillaDiaRepository;
         this.planificacionAsignacionRepository = planificacionAsignacionRepository;
+        this.plantillaPosicionRepository = plantillaPosicionRepository;
+    }
+
+    /**
+     * Aplica los campos It-A (ciclo en días, anclaje, prioridad) con compatibilidad:
+     * si no viene cicloDias se deriva de semanas×7; si no viene semanas se deriva
+     * de ceil(cicloDias/7) para la UI legacy. Con anclaje DIA_SEMANA el ciclo debe
+     * ser múltiplo de 7 (patrón anclado al lunes).
+     */
+    private void aplicarCamposRotativa(PlantillaEntity plantilla, Byte semanas,
+                                       Integer cicloDias, String anclaje, Integer prioridad) {
+        PlantillaEntity.Anclaje anc = (anclaje != null && !anclaje.isBlank())
+                ? PlantillaEntity.Anclaje.valueOf(anclaje.trim().toUpperCase())
+                : plantilla.getAnclajeEfectivo();
+
+        Integer ciclo = cicloDias;
+        if (ciclo == null) {
+            ciclo = (semanas != null) ? semanas * 7 : plantilla.getCicloDiasEfectivo();
+        }
+        if (ciclo <= 0) {
+            throw new RuntimeException("El ciclo debe ser mayor a 0 días");
+        }
+        if (anc == PlantillaEntity.Anclaje.DIA_SEMANA && ciclo % 7 != 0) {
+            throw new RuntimeException("Con anclaje semanal el ciclo debe ser múltiplo de 7 días "
+                    + "(use anclaje FECHA_INICIO para ciclos libres como el volante)");
+        }
+
+        plantilla.setCicloDias(ciclo);
+        plantilla.setAnclaje(anc);
+        if (prioridad != null) plantilla.setPrioridad(prioridad);
+        // semanas legacy sincronizado para la UI actual.
+        plantilla.setSemanas((byte) Math.max(1, (ciclo + 6) / 7));
     }
 
     // =========================================================
@@ -43,6 +79,11 @@ public class PlantillaService {
     // =========================================================
 
     public PlantillaEntity crearPlantilla(Long idServicio, String nombre, Byte semanas, List<Long> idsDias) {
+        return crearPlantilla(idServicio, nombre, semanas, idsDias, null, null, null);
+    }
+
+    public PlantillaEntity crearPlantilla(Long idServicio, String nombre, Byte semanas, List<Long> idsDias,
+                                          Integer cicloDias, String anclaje, Integer prioridad) {
         ServicioEntity servicio = servicioRepository.findById(idServicio)
                 .orElseThrow(() -> new RuntimeException("Servicio no encontrado con ID: " + idServicio));
 
@@ -50,11 +91,16 @@ public class PlantillaService {
             throw new RuntimeException("Ya existe una plantilla con el nombre '" + nombre + "' en este servicio");
         }
 
-        if (semanas <= 0) {
+        if (semanas == null && cicloDias == null) {
+            throw new RuntimeException("Debe indicar semanas o cicloDias");
+        }
+        if (semanas != null && semanas <= 0) {
             throw new RuntimeException("La cantidad de semanas debe ser mayor a 0");
         }
 
-        PlantillaEntity plantilla = new PlantillaEntity(servicio, nombre, semanas);
+        PlantillaEntity plantilla = new PlantillaEntity(servicio, nombre,
+                semanas != null ? semanas : (byte) 1);
+        aplicarCamposRotativa(plantilla, semanas, cicloDias, anclaje, prioridad);
 
         if (idsDias != null && !idsDias.isEmpty()) {
             for (Long idTurno : idsDias) {
@@ -98,14 +144,19 @@ public class PlantillaService {
     }
 
     public PlantillaEntity actualizarPlantilla(Long idPlantilla, String nombre, Byte semanas) {
+        return actualizarPlantilla(idPlantilla, nombre, semanas, null, null, null);
+    }
+
+    public PlantillaEntity actualizarPlantilla(Long idPlantilla, String nombre, Byte semanas,
+                                               Integer cicloDias, String anclaje, Integer prioridad) {
         PlantillaEntity plantilla = obtenerPlantilla(idPlantilla);
 
-        if (semanas <= 0) {
+        if (semanas != null && semanas <= 0) {
             throw new RuntimeException("La cantidad de semanas debe ser mayor a 0");
         }
 
-        plantilla.setNombre(nombre);
-        plantilla.setSemanas(semanas);
+        if (nombre != null && !nombre.isBlank()) plantilla.setNombre(nombre);
+        aplicarCamposRotativa(plantilla, semanas, cicloDias, anclaje, prioridad);
         return plantillaRepository.save(plantilla);
     }
 
@@ -216,7 +267,8 @@ public class PlantillaService {
             throw new RuntimeException("La plantilla no tiene días configurados en su patrón");
         }
 
-        int esperado = plantilla.getSemanas() * 7;
+        // El patrón debe cubrir el ciclo real en días (volante: 6; semanal: semanas×7).
+        int esperado = plantilla.getCicloDiasEfectivo();
         // Cuenta días distintos (un día puede tener varias filas: día + noche, etc.).
         long actual = plantilla.getSecuenciaDias().stream()
                 .map(PlantillaDiaEntity::getDiaIndex)
@@ -225,9 +277,45 @@ public class PlantillaService {
         if (actual != esperado) {
             throw new RuntimeException(
                     "El patrón cubre " + actual + " días pero se esperan " + esperado
-                    + " (" + plantilla.getSemanas() + " semana/s × 7 días)"
+                    + " (ciclo de " + esperado + " días)"
             );
         }
+    }
+
+    // =========================================================
+    // POSICIONES DE LA ROTATIVA (RF2)
+    // =========================================================
+
+    public List<PlantillaPosicionEntity> obtenerPosiciones(Long idPlantilla) {
+        obtenerPlantilla(idPlantilla);
+        return plantillaPosicionRepository.findByPlantilla_IdPlantillaAndEliminadoFalseOrderByOrdenAsc(idPlantilla);
+    }
+
+    public PlantillaPosicionEntity crearPosicion(Long idPlantilla, String nombre, Integer orden, Integer desfaseDias) {
+        PlantillaEntity plantilla = obtenerPlantilla(idPlantilla);
+        if (nombre == null || nombre.isBlank()) {
+            throw new RuntimeException("La posición debe tener nombre");
+        }
+        int ordenFinal = orden != null ? orden
+                : obtenerPosiciones(idPlantilla).size() + 1;
+        return plantillaPosicionRepository.save(new PlantillaPosicionEntity(
+                plantilla, nombre.trim(), ordenFinal, desfaseDias != null ? desfaseDias : 0));
+    }
+
+    public PlantillaPosicionEntity actualizarPosicion(Long idPosicion, String nombre, Integer orden, Integer desfaseDias) {
+        PlantillaPosicionEntity pos = plantillaPosicionRepository.findById(idPosicion)
+                .orElseThrow(() -> new RuntimeException("Posición no encontrada: " + idPosicion));
+        if (nombre != null && !nombre.isBlank()) pos.setNombre(nombre.trim());
+        if (orden != null) pos.setOrden(orden);
+        if (desfaseDias != null) pos.setDesfaseDias(desfaseDias);
+        return plantillaPosicionRepository.save(pos);
+    }
+
+    public void eliminarPosicion(Long idPosicion) {
+        PlantillaPosicionEntity pos = plantillaPosicionRepository.findById(idPosicion)
+                .orElseThrow(() -> new RuntimeException("Posición no encontrada: " + idPosicion));
+        pos.setEliminado(true);
+        plantillaPosicionRepository.save(pos);
     }
 
 }

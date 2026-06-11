@@ -24,7 +24,7 @@ const JefaturaCard = ({ icon, title, desc, tone, onClick }) => {
   );
 };
 
-const JefaturaDashboard = ({ onBack,onGoAsignacionJefatura, onGoFuncionariosServicioJefatura ,onGoFuncionariosJefatura, onGoSolitudes, onGoPuestos, onGoStats, onGoBitacora, onGoAuditoria, onGoTiposTurno, onGoPlantillas, onGoPlanificacion }) => {
+const JefaturaDashboard = ({ onBack,onGoAsignacionJefatura, onGoFuncionariosServicioJefatura ,onGoFuncionariosJefatura, onGoSolitudes, onGoPuestos, onGoStats, onGoBitacora, onGoAuditoria, onGoTiposTurno, onGoPlantillas, onGoPlanificacion, onGoReubicaciones }) => {
   const PA = SGT_DATA.PALETTE;
 
   return (
@@ -112,6 +112,15 @@ const JefaturaDashboard = ({ onBack,onGoAsignacionJefatura, onGoFuncionariosServ
             desc="Acepta o rechaza solicitudes de cambio de turno, vacaciones o permisos."
             tone="accent"
             onClick={onGoSolitudes}
+          />
+        )}
+        {onGoReubicaciones && (
+          <JefaturaCard
+            icon="users"
+            title="Reubicaciones"
+            desc="Funcionarios desplazados por precedencia de rotativas (ej. volante): reubícalos en un turno vacante."
+            tone="accent"
+            onClick={onGoReubicaciones}
           />
         )}
         {onGoPuestos && (

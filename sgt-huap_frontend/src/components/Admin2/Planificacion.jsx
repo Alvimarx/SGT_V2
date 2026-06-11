@@ -579,6 +579,10 @@ function GenerarView({instancias,daysIndex,maxSemanas,tipoColor,onCancel,onConfi
   const[confirmando,setConfirmando]=useState(false);
   const[conflictos,setConflictos]=useState([]);
   const[cargandoConf,setCargandoConf]=useState(false);
+  // It-A: previsualización del SERVIDOR (motor de rotativas): horas reales por
+  // calendario (feriados), horizonte = ciclo completo (LCM) y absorciones por precedencia.
+  const[previewSrv,setPreviewSrv]=useState(null);
+  const[cargandoPrev,setCargandoPrev]=useState(false);
   const{weeks,year,month}=useMemo(()=>buildMonthGrid(pickSeed),[pickSeed]);
   const start=fecha?parseLocalDate(fecha):null;
   const semanas=Math.max(1,maxSemanas||0);
@@ -605,6 +609,18 @@ function GenerarView({instancias,daysIndex,maxSemanas,tipoColor,onCancel,onConfi
 
   // Claves "fecha|HH:MM" para resaltar los bloques en conflicto del calendario.
   const conflictoKeys=useMemo(()=>{ const s=new Set(); conflictos.forEach(c=>s.add(`${c.fecha}|${formatHora(c.horaInicio)}`)); return s; },[conflictos]);
+
+  // Al abrir el modal de confirmación, pide la previsualización real al motor (sin persistir).
+  useEffect(()=>{
+    let activo=true;
+    if(!confirmando||!fecha||!planActualId){ setPreviewSrv(null); return; }
+    setCargandoPrev(true);
+    planificacionService.generar(planActualId,fecha,{preview:true})
+      .then(p=>{ if(activo)setPreviewSrv(p&&p.preview?p:null); })
+      .catch(()=>{ if(activo)setPreviewSrv(null); })
+      .finally(()=>{ if(activo)setCargandoPrev(false); });
+    return()=>{ activo=false; };
+  },[confirmando,fecha,planActualId]);
 
   return(
     <div style={{flex:1,display:'flex',flexDirection:'column',background:'var(--surface2)',animation:'sgtSlideLeft .3s ease',overflow:'hidden'}}>
@@ -704,8 +720,40 @@ function GenerarView({instancias,daysIndex,maxSemanas,tipoColor,onCancel,onConfi
             <div style={{display:'flex',justifyContent:'center',paddingBottom:14}}><div style={{width:40,height:4,background:'var(--line)',borderRadius:99}}/></div>
             <div style={{display:'flex',justifyContent:'center',marginBottom:14}}><div style={{width:56,height:56,borderRadius:16,background:'var(--primary-soft)',display:'grid',placeItems:'center'}}><SGTIcon name="calendar" size={26} color="var(--primary)"/></div></div>
             <div style={{fontWeight:800,fontSize:18,color:'var(--ink)',textAlign:'center',marginBottom:10}}>¿Generar la planificación?</div>
-            <p style={{fontSize:14,color:'var(--ink2)',margin:'0 0 6px',lineHeight:1.5,textAlign:'center'}}>Se crearán <strong style={{color:'var(--ink)'}}>{totalTurnos} turnos</strong> desde el <strong style={{color:'var(--ink)'}}>{fmt(minD)}</strong>.</p>
-            <p style={{fontSize:12.5,color:'var(--ink3)',margin:'0 0 22px',lineHeight:1.5,textAlign:'center'}}>{conflictos.length>0?<><strong style={{color:'var(--warn)'}}>{conflictos.length}</strong> quedará{conflictos.length===1?'':'n'} vacante{conflictos.length===1?'':'s'} por conflicto de horario.</>:'Los turnos con choque de horario se crearán sin asignar (vacantes).'}</p>
+            {cargandoPrev?(
+              <p style={{fontSize:13,color:'var(--ink3)',margin:'0 0 18px',textAlign:'center'}}>Calculando el ciclo completo…</p>
+            ):previewSrv?(
+              <>
+                {/* Previsualización real del motor: ciclo completo, horas por calendario y absorciones */}
+                <p style={{fontSize:14,color:'var(--ink2)',margin:'0 0 6px',lineHeight:1.5,textAlign:'center'}}>
+                  Se crearán <strong style={{color:'var(--ink)'}}>{previewSrv.totalTurnos} turnos</strong> ({Math.round(previewSrv.totalHoras)} h)
+                  sobre un ciclo completo de <strong style={{color:'var(--ink)'}}>{previewSrv.horizonteDias} días</strong> desde el <strong style={{color:'var(--ink)'}}>{fmt(minD)}</strong>.
+                </p>
+                <p style={{fontSize:12,color:'var(--ink3)',margin:'0 0 10px',lineHeight:1.5,textAlign:'center'}}>
+                  Horarios resueltos por calendario real: los días sáb/dom/festivo parten 09:00 y la noche previa termina 09:00.
+                </p>
+                {(previewSrv.absorciones||[]).length>0&&(
+                  <div style={{background:'var(--warn-soft)',borderRadius:12,padding:'10px 12px',marginBottom:14,maxHeight:140,overflowY:'auto'}}>
+                    <div style={{fontSize:12.5,fontWeight:800,color:'var(--warn)',marginBottom:6}}>
+                      {previewSrv.absorciones.length} turno{previewSrv.absorciones.length===1?'':'s'} absorbido{previewSrv.absorciones.length===1?'':'s'} por precedencia → quedará{previewSrv.absorciones.length===1?'':'n'} como reubicación pendiente
+                    </div>
+                    {previewSrv.absorciones.map((a,i)=>(
+                      <div key={i} style={{fontSize:11.5,color:'var(--ink2)',fontWeight:600,padding:'3px 0'}}>
+                        {a.fechaOriginal} · {a.funcionarioDesplazado||'(vacante)'} ({a.rotativaCedida}, {a.horasCedidas} h) ← cede a {a.rotativaGanadora}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {(previewSrv.absorciones||[]).length===0&&(
+                  <p style={{fontSize:12.5,color:'var(--ink3)',margin:'0 0 18px',textAlign:'center'}}>Sin absorciones entre rotativas en este ciclo.</p>
+                )}
+              </>
+            ):(
+              <>
+                <p style={{fontSize:14,color:'var(--ink2)',margin:'0 0 6px',lineHeight:1.5,textAlign:'center'}}>Se crearán <strong style={{color:'var(--ink)'}}>{totalTurnos} turnos</strong> desde el <strong style={{color:'var(--ink)'}}>{fmt(minD)}</strong>.</p>
+                <p style={{fontSize:12.5,color:'var(--ink3)',margin:'0 0 22px',lineHeight:1.5,textAlign:'center'}}>{conflictos.length>0?<><strong style={{color:'var(--warn)'}}>{conflictos.length}</strong> quedará{conflictos.length===1?'':'n'} vacante{conflictos.length===1?'':'s'} por conflicto de horario.</>:'Los turnos con choque de horario se crearán sin asignar (vacantes).'}</p>
+              </>
+            )}
             <div style={{display:'flex',gap:10}}>
               <button onClick={()=>setConfirmando(false)} disabled={generando} style={{flex:1,padding:'13px 0',borderRadius:12,border:'1.5px solid var(--line)',background:'none',color:'var(--ink2)',fontSize:15,fontWeight:700,cursor:generando?'not-allowed':'pointer',fontFamily:'inherit'}}>Cancelar</button>
               <button onClick={()=>onConfirm(fecha)} disabled={generando} style={{flex:1,padding:'13px 0',borderRadius:12,border:'none',background:'var(--primary)',color:'#fff',fontSize:15,fontWeight:700,cursor:generando?'not-allowed':'pointer',opacity:generando?0.7:1,fontFamily:'inherit'}}>{generando?'Generando…':'Sí, generar'}</button>
@@ -822,7 +870,10 @@ function PlanGuardarBase({onBack}){
       const res=await planificacionService.generar(planActualId,fecha);
       setGenerarOpen(false);
       const vac=res?.vacantesPorConflicto||0;
-      flash(`${res?.generados||0} turnos generados${vac?` · ${vac} vacantes por conflicto`:''}`);
+      const reub=res?.reubicacionesCreadas||0;
+      flash(`${res?.generados||0} turnos generados (ciclo de ${res?.horizonteDias||'?'} días)`
+        +`${vac?` · ${vac} vacantes por conflicto`:''}`
+        +`${reub?` · ${reub} reubicación${reub===1?'':'es'} pendiente${reub===1?'':'s'}`:''}`);
     }catch(e){ setError(e?.response?.data?.error||e.message||'Error al generar.'); }
     finally{ setGenerando(false); }
   };

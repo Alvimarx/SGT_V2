@@ -22,4 +22,8 @@ public class PlanificacionAsignacionDTO {
 
     private Long idPuesto;          // opcional (puede ser null)
     private String nombrePuesto;
+
+    // Posición de la rotativa (RF2). Opcional: null = rotativa completa (legacy).
+    private Long idPlantillaPosicion;
+    private String nombrePosicion;
 }

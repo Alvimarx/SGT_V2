@@ -130,6 +130,10 @@ public class PlanificacionController {
             dto.setIdPuesto(entidad.getPuesto().getIdPuesto());
             dto.setNombrePuesto(entidad.getPuesto().getNombre());
         }
+        if (entidad.getPlantillaPosicion() != null && !entidad.getPlantillaPosicion().isEliminado()) {
+            dto.setIdPlantillaPosicion(entidad.getPlantillaPosicion().getIdPlantillaPosicion());
+            dto.setNombrePosicion(entidad.getPlantillaPosicion().getNombre());
+        }
 
         return dto;
     }

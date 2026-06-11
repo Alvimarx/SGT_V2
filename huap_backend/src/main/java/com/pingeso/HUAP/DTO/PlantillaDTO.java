@@ -15,4 +15,10 @@ public class PlantillaDTO {
     private String nombre;
     private Byte semanas;
     private List<PlantillaDiaDTO> secuenciaDias;
+
+    // It-A (RF1-RF3): ciclo real en días, anclaje del patrón y precedencia.
+    private Integer cicloDias;
+    private String anclaje;      // DIA_SEMANA | FECHA_INICIO
+    private Integer prioridad;
+    private List<PlantillaPosicionDTO> posiciones;
 }

@@ -15,6 +15,7 @@ import com.pingeso.HUAP.Repository.FuncionarioRepository;
 import com.pingeso.HUAP.Repository.PuestoRepository;
 import com.pingeso.HUAP.Repository.PlanificacionRepository;
 import com.pingeso.HUAP.Repository.PlantillaDiaRepository;
+import com.pingeso.HUAP.Repository.PlantillaPosicionRepository;
 import com.pingeso.HUAP.Repository.PlantillaRepository;
 import com.pingeso.HUAP.Repository.ReubicacionRepository;
 import com.pingeso.HUAP.Repository.ServicioRepository;
@@ -52,6 +53,7 @@ public class PlanificacionService {
     private final TurnoRepository turnoRepository;
     private final ReubicacionRepository reubicacionRepository;
     private final HolidayService holidayService;
+    private final PlantillaPosicionRepository plantillaPosicionRepository;
 
     public PlanificacionService(
             PlanificacionRepository planificacionRepository,
@@ -62,7 +64,8 @@ public class PlanificacionService {
             PlantillaDiaRepository plantillaDiaRepository,
             TurnoRepository turnoRepository,
             ReubicacionRepository reubicacionRepository,
-            HolidayService holidayService
+            HolidayService holidayService,
+            PlantillaPosicionRepository plantillaPosicionRepository
     ) {
         this.planificacionRepository = planificacionRepository;
         this.servicioRepository = servicioRepository;
@@ -73,6 +76,7 @@ public class PlanificacionService {
         this.turnoRepository = turnoRepository;
         this.reubicacionRepository = reubicacionRepository;
         this.holidayService = holidayService;
+        this.plantillaPosicionRepository = plantillaPosicionRepository;
     }
 
     // =========================================================
@@ -446,6 +450,23 @@ public class PlanificacionService {
             }
         }
 
-        return new PlanificacionAsignacionEntity(plan, plantilla, funcionario, puesto);
+        PlanificacionAsignacionEntity asignacion =
+                new PlanificacionAsignacionEntity(plan, plantilla, funcionario, puesto);
+
+        // Posición de la rotativa (RF2): debe pertenecer a la misma plantilla.
+        if (dto.getIdPlantillaPosicion() != null) {
+            var posicion = plantillaPosicionRepository.findById(dto.getIdPlantillaPosicion())
+                    .orElseThrow(() -> new RuntimeException("Posición no encontrada: ID " + dto.getIdPlantillaPosicion()));
+            if (posicion.isEliminado()) {
+                throw new RuntimeException("La posición seleccionada fue eliminada y no puede usarse.");
+            }
+            if (!posicion.getPlantilla().getIdPlantilla().equals(plantilla.getIdPlantilla())) {
+                throw new RuntimeException("La posición '" + posicion.getNombre()
+                        + "' no pertenece a la rotativa '" + plantilla.getNombre() + "'.");
+            }
+            asignacion.setPlantillaPosicion(posicion);
+        }
+
+        return asignacion;
     }
 }

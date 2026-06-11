@@ -24,6 +24,7 @@ import FuncionariosSistemaView from "./FuncionariosSistemaView";
 
 //Importaciones Jefatura
 import JefaturaDashboard from "../Jefatura/JefaturaDashboardView";
+import ReubicacionesView from "../Jefatura/ReubicacionesView";
 import JerarquiaJefaturaView from "../Jefatura/JerarquiaJefaturaView";
 import JerarquiaAsignacionView from "../Jefatura/AsignacionJefaturaView";
 import FuncinariosServicioJefaturaView from "../Jefatura/FuncionariosServicioJetaturaView";
@@ -217,9 +218,11 @@ const Prop4 = ({ tweaks = {} }) => {
           onGoSolitudes={() => { setSolicitudesReturn("jefatura"); setCurrentView("solicitudes"); }}
           onGoBitacora={() => { setBitacoraReturn("jefatura"); setCurrentView("bitacora"); }}
           onGoAuditoria={() => { setAuditoriaReturn("jefatura"); setCurrentView("auditoria"); }}
+          onGoReubicaciones={() => setCurrentView("reubicaciones")}
           />
       )}
 
+      {currentView === "reubicaciones" && <ReubicacionesView onBack={() => setCurrentView("jefatura")} />}
       {currentView === "funcionarios_servicio_jefatura" && <FuncinariosServicioJefaturaView onBack={() => setCurrentView("jefatura")} />}
       {currentView === "asignacionJefatura" && <JerarquiaAsignacionView onBack={() => setCurrentView("jefatura")} />}
       {currentView === "jerarquiaJefatura" && <JerarquiaJefaturaView onBack={() => setCurrentView("jefatura")} />}

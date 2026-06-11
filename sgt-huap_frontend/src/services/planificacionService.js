@@ -54,11 +54,18 @@ export const planificacionService = {
     },
 
     /**
-     * POST /planificaciones/{id}/generar — expande el molde a turnos desde fechaInicio (lunes).
-     * Omite los turnos en conflicto de horario. @returns {{ generados, omitidos }}
+     * POST /planificaciones/{id}/generar — expande el molde a turnos desde fechaInicio.
+     * Horizonte por defecto = ciclo completo (LCM de las rotativas del molde).
+     * opts.preview=true devuelve la previsualización (turnos + absorciones) SIN persistir.
+     * opts.horizonteDias fuerza un horizonte explícito.
+     * @returns persistencia: {generados, vacantesPorConflicto, absorciones, reubicacionesCreadas, horizonteDias}
+     *          preview:      {preview, horizonteDias, totalTurnos, totalHoras, turnos[], absorciones[]}
      */
-    generar: async (id, fechaInicio) => {
-        const res = await axiosInstance.post(`${API_BASE}/${id}/generar`, { fechaInicio });
+    generar: async (id, fechaInicio, opts = {}) => {
+        const payload = { fechaInicio };
+        if (opts.horizonteDias != null) payload.horizonteDias = Number(opts.horizonteDias);
+        if (opts.preview) payload.preview = true;
+        const res = await axiosInstance.post(`${API_BASE}/${id}/generar`, payload);
         return res.data;
     },
 };
