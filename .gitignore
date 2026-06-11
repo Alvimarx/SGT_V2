@@ -1,0 +1,6 @@
+.pilot/
+.idea/
+node_modules/
+.env
+.env.*
+*.log
