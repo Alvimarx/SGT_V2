@@ -61,12 +61,18 @@ public class PlanificacionController {
         return ResponseEntity.noContent().build();
     }
 
-    // Genera los turnos del molde desde un lunes. Body: { "fechaInicio": "YYYY-MM-DD" }
+    // Genera los turnos del molde sobre el ciclo completo (LCM de las rotativas) o un
+    // horizonte explícito. Body: { "fechaInicio": "YYYY-MM-DD", "horizonteDias"?: 42, "preview"?: true }
+    // Con preview=true devuelve la previsualización (turnos + absorciones) sin persistir.
     @PostMapping("/{id}/generar")
     public ResponseEntity<?> generar(@PathVariable Long id, @RequestBody Map<String, Object> payload) {
         try {
             LocalDate fechaInicio = LocalDate.parse(payload.get("fechaInicio").toString());
-            return ResponseEntity.ok(planificacionService.generarTurnos(id, fechaInicio));
+            Integer horizonteDias = payload.get("horizonteDias") != null
+                    ? Integer.valueOf(payload.get("horizonteDias").toString())
+                    : null;
+            boolean preview = Boolean.parseBoolean(String.valueOf(payload.getOrDefault("preview", "false")));
+            return ResponseEntity.ok(planificacionService.generarTurnos(id, fechaInicio, horizonteDias, preview));
         } catch (Exception e) {
             return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }

@@ -38,6 +38,12 @@ public class PlanificacionAsignacionEntity {
     @JoinColumn(name = "id_puesto", nullable = true)
     private PuestoEntity puesto;
 
+    // Posición concreta de la rotativa que cubre esta asignación (RF2).
+    // Null = comportamiento legacy (la rotativa completa como una sola posición).
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "id_plantilla_posicion", nullable = true)
+    private PlantillaPosicionEntity plantillaPosicion;
+
     public PlanificacionAsignacionEntity(
             PlanificacionEntity planificacion,
             PlantillaEntity plantilla,
